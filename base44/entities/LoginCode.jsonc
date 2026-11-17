@@ -1,0 +1,72 @@
+{
+  "name": "LoginCode",
+  "type": "object",
+  "properties": {
+    "user_email": {
+      "type": "string",
+      "description": "Account this login code belongs to"
+    },
+    "code": {
+      "type": "string",
+      "description": "Current 95-character login code (letters, numbers and symbols). Replaced with a fresh code every time it is used."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "revoked"
+      ],
+      "enumColors": [
+        "green",
+        "gray"
+      ],
+      "default": "active"
+    },
+    "issued_at": {
+      "type": "string",
+      "description": "ISO timestamp when the current code was generated"
+    },
+    "used_at": {
+      "type": "string",
+      "description": "ISO timestamp when a code was last successfully used"
+    },
+    "used_count": {
+      "type": "number",
+      "default": 0
+    },
+    "failed_attempts": {
+      "type": "number",
+      "default": 0
+    },
+    "locked_until": {
+      "type": "string",
+      "description": "ISO timestamp until which further attempts are ignored after repeated wrong codes"
+    }
+  },
+  "required": [
+    "user_email",
+    "code"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
