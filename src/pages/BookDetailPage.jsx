@@ -9,7 +9,6 @@ import ReviewCard from '@/components/reviews/ReviewCard';
 import WriteReviewModal from '@/components/reviews/WriteReviewModal';
 import UsernameSetupModal from '@/components/user/UsernameSetupModal';
 import DiscussionForum from '@/components/discussions/DiscussionForum';
-import StarRating from '@/components/reviews/StarRating';
 import AgeVerificationModal from '@/components/books/AgeVerificationModal';
 import { cleanHtml } from '@/utils/textClean';
 
@@ -63,7 +62,7 @@ export default function BookDetailPage() {
   async function loadReviews() {
     try {
       const r = await base44.entities.Review.filter({ book_id: id }, '-created_date', 20);
-      setReviews(r);
+      setReviews(Array.isArray(r) ? r.filter(x => x.book_id === id) : []);
     } catch (e) {}
   }
 

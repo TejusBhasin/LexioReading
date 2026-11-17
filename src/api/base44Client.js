@@ -64,6 +64,43 @@ function writeCache(key, value) {
   }
 }
 
+// A read only falls back to local data when the request never reached the
+// server (no connection). A rejected request must surface its error instead:
+// serving stale data there is what made every book page show every review.
+function isOfflineError(err) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const status = err?.status ?? err?.response?.status;
+  return !status; // network failure: no HTTP status at all
+}
+
+// Keep only seeded records that match a read's query, so a filtered read
+// never falls back to the entity's whole record set.
+function matchesQuery(record, query) {
+  if (!query || typeof query !== 'object') return true;
+  return Object.entries(query).every(([field, expected]) => {
+    if (expected && typeof expected === 'object') return true; // operators: can't evaluate locally
+    const actual = record[field];
+    if (Array.isArray(actual)) return actual.includes(expected);
+    return actual === expected;
+  });
+}
+
+function seededFallback(name, prop, args) {
+  const all = readCache(`seed:${name}`);
+  if (!Array.isArray(all)) return null;
+  if (prop === 'get') return all.find(r => r.id === args[0]) ?? null;
+  const query = args[0];
+  const rows = typeof query === 'object' && !Array.isArray(query)
+    ? all.filter(r => matchesQuery(r, query))
+    : all;
+  if (prop === 'filter') {
+    const limit = typeof args[1] === 'number' ? args[1] : args[2];
+    return typeof limit === 'number' ? rows.slice(0, limit) : rows;
+  }
+  const limit = typeof args[1] === 'number' ? args[1] : args[0]?.limit;
+  return typeof limit === 'number' ? rows.slice(0, limit) : rows;
+}
+
 function wrapEntity(entity, name) {
   return new Proxy(entity, {
     get(target, prop) {
@@ -77,8 +114,11 @@ function wrapEntity(entity, name) {
             writeCache(key, result);
             return result;
           } catch (err) {
-            const cached = readCache(key) ?? readCache(`seed:${name}`);
+            if (!isOfflineError(err)) throw err;
+            const cached = readCache(key);
             if (cached !== null) return cached;
+            const seeded = seededFallback(name, prop, args);
+            if (seeded !== null) return seeded;
             throw err;
           }
         };
