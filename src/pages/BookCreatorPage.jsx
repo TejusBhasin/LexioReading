@@ -8,7 +8,7 @@ import BookResult from '@/components/bookcreator/BookResult';
 import BookLibrary from '@/components/bookcreator/BookLibrary';
 import GenreSelect from '@/components/bookcreator/GenreSelect';
 import StyleSelect from '@/components/bookcreator/StyleSelect';
-import { Feather, AlertTriangle, ArrowLeft, Sparkles, Loader2, Library, Plus } from 'lucide-react';
+import { Feather, AlertTriangle, ArrowLeft, Sparkles, Loader2, Library, Plus, BadgeCheck } from 'lucide-react';
 
 // ---- Generation progress persistence (mobile-safe resume) ----
 // Book generation runs many minutes. On phones/tablets the OS suspends or
@@ -58,6 +58,7 @@ export default function BookCreatorPage() {
   const [error, setError] = useState('');
   const [restricted, setRestricted] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [quota, setQuota] = useState(null);
 
   useEffect(() => {
     if (!user?.email) { setChecking(false); return; }
@@ -69,6 +70,20 @@ export default function BookCreatorPage() {
       setAuthorName(profiles[0]?.username || user.email.split('@')[0]);
     }).catch(() => {}).finally(() => setChecking(false));
   }, [user]);
+
+  // Monthly page allowance: unverified accounts get 300 pages, verified
+  // (blue check) accounts are unlimited. Read from the server so it holds.
+  useEffect(() => {
+    if (!user?.email) return;
+    loadQuota();
+  }, [user?.email]);
+
+  async function loadQuota() {
+    try {
+      const res = await base44.functions.invoke('generateCustomBook', { action: 'quota' });
+      setQuota(res.data);
+    } catch (e) {}
+  }
 
   // Resume an interrupted or unsaved generation after a reload (mobile OS
   // discards the page mid-generation).
@@ -132,6 +147,13 @@ export default function BookCreatorPage() {
           chapter_count: state.chapterCount,
           words_per_chapter: state.wordsPerChapter,
         });
+        if (outlineResult.data?.quota_exceeded) {
+          if (outlineResult.data.quota) setQuota(outlineResult.data.quota);
+          setError(outlineResult.data.error || 'Monthly page limit reached.');
+          setPhase('confirm');
+          return;
+        }
+        if (outlineResult.data?.quota) setQuota(outlineResult.data.quota);
         state.chapters = outlineResult.data?.chapters || [];
         if (state.chapters.length === 0) throw new Error('No chapters generated');
         saveGenProgress(state);
@@ -184,6 +206,7 @@ export default function BookCreatorPage() {
           page_count: Math.round(countWords(finalBook.chapters) / 280),
         });
         clearGenProgress();
+        loadQuota();
       } catch (e) {}
     } catch (e) {
       setError((e.message || 'Failed to generate book.') + ' Your progress is saved — tap "Create My Book" again or reload the page to continue where it stopped.');
@@ -300,6 +323,7 @@ export default function BookCreatorPage() {
 
   // CONFIRM PHASE
   if (phase === 'confirm' && bookSpec) {
+    const overQuota = !!(quota && !quota.verified && pageCount > (quota.remaining ?? 0));
     return (
       <div className="max-w-lg mx-auto px-4 py-6 pb-24 md:pb-8">
         <button onClick={startOver} className="lx-btn-ghost text-sm mb-5 py-1.5 px-3">
@@ -349,6 +373,34 @@ export default function BookCreatorPage() {
               {useMinPages ? `Book will be at least ${pageCount} pages` : `Book will be approximately ${pageCount} pages`} · ~{(pageCount * 280).toLocaleString()} words · {calcChapterCount(pageCount)} chapters
             </p>
           </div>
+
+          {quota && user?.email && (quota.verified ? (
+            <div className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg" style={{ background: 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>
+              <BadgeCheck size={14} /> Verified account · unlimited book pages
+            </div>
+          ) : (
+            <div className="rounded-lg p-3 text-xs"
+              style={{
+                background: overQuota ? 'rgba(248,113,113,0.1)' : 'var(--bg-elevated)',
+                border: `1px solid ${overQuota ? 'rgba(248,113,113,0.3)' : 'var(--lx-border)'}`,
+                color: overQuota ? '#f87171' : 'var(--text-muted)',
+              }}>
+              <div className="flex items-center justify-between mb-1.5">
+                <span>Monthly book pages</span>
+                <span className="font-bold">{quota.used} / {quota.limit}</span>
+              </div>
+              <div className="h-1.5 rounded-full overflow-hidden mb-2" style={{ background: 'var(--bg-hover)' }}>
+                <div className="h-full" style={{ width: `${Math.min(100, (quota.used / quota.limit) * 100)}%`, background: overQuota ? '#f87171' : 'var(--lx-accent)' }} />
+              </div>
+              {quota.remaining === 0 ? (
+                <p>You've used all {quota.limit} free pages this month. Verified accounts get unlimited pages.</p>
+              ) : overQuota ? (
+                <p>This book needs {pageCount} pages but only {quota.remaining} are left this month. Lower the page count, or get verified for unlimited pages.</p>
+              ) : (
+                <p>{quota.remaining} pages left this month · verified accounts are unlimited</p>
+              )}
+            </div>
+          ))}
         </div>
 
         {/* Lexile & Age Range */}
@@ -380,7 +432,7 @@ export default function BookCreatorPage() {
           </div>
         </div>
 
-        <button onClick={() => generateBook()} className="lx-btn-primary w-full justify-center">
+        <button onClick={() => generateBook()} disabled={overQuota} className="lx-btn-primary w-full justify-center">
           <Sparkles size={16} /> Create My Book
         </button>
         <p className="text-xs text-center mt-2" style={{ color: 'var(--text-muted)' }}>Text only · No images · PG-13 content filtered · Saved to your library</p>
@@ -424,6 +476,7 @@ export default function BookCreatorPage() {
             book={book}
             onStartOver={startOver}
             onBackToLibrary={fromLibrary ? () => { setFromLibrary(false); setView('library'); } : undefined}
+            isVerified={!!quota?.verified}
           />
         </div>
       </div>

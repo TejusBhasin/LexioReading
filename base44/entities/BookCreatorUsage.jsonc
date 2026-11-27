@@ -1,0 +1,57 @@
+{
+  "name": "BookCreatorUsage",
+  "type": "object",
+  "properties": {
+    "user_email": {
+      "type": "string",
+      "description": "Account this book-creator usage belongs to"
+    },
+    "month": {
+      "type": "string",
+      "description": "Calendar month the usage belongs to, formatted YYYY-MM"
+    },
+    "pages_used": {
+      "type": "number",
+      "default": 0,
+      "description": "Book pages generated (or reserved) this month"
+    },
+    "books_created": {
+      "type": "number",
+      "default": 0,
+      "description": "Books started this month"
+    }
+  },
+  "required": [
+    "user_email",
+    "month"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "$or": [
+        {
+          "data.user_email": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
